@@ -7,6 +7,7 @@ use App\Models\Country;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\Hotel;
+use App\Models\HotelSetting;
 use App\Models\PaymentMethod;
 use App\Models\RoomAmenity;
 use App\Models\State;
@@ -62,8 +63,10 @@ class MasterDataController extends Controller
 
     public function destroyCountry(Country $country): RedirectResponse
     {
-        if ($country->states()->exists()) {
-            return back()->withErrors(['error' => 'Cannot delete country with linked states.']);
+        if ($country->states()->exists()
+            || Customer::where('country_id', $country->id)->exists()
+            || Hotel::where('country_id', $country->id)->exists()) {
+            return back()->withErrors(['error' => 'Cannot delete country that is in use by states, customers or hotel settings.']);
         }
         $country->delete();
 
@@ -98,8 +101,10 @@ class MasterDataController extends Controller
 
     public function destroyState(State $state): RedirectResponse
     {
-        if ($state->cities()->exists()) {
-            return back()->withErrors(['error' => 'Cannot delete state with linked cities.']);
+        if ($state->cities()->exists()
+            || Customer::where('state_id', $state->id)->exists()
+            || Hotel::where('state_id', $state->id)->exists()) {
+            return back()->withErrors(['error' => 'Cannot delete state that is in use by cities, customers or hotel settings.']);
         }
         $state->delete();
 
@@ -200,6 +205,9 @@ class MasterDataController extends Controller
         if ($currency->is_default) {
             return back()->withErrors(['error' => 'Cannot delete the default currency.']);
         }
+        if (HotelSetting::where('currency_id', $currency->id)->exists()) {
+            return back()->withErrors(['error' => 'Cannot delete a currency that is in use in hotel settings.']);
+        }
         $currency->delete();
 
         return back()->with('success', 'Currency deleted.');
@@ -265,7 +273,9 @@ class MasterDataController extends Controller
 
     public function destroyAmenity(RoomAmenity $amenity): RedirectResponse
     {
-        $amenity->rooms()->detach();
+        if ($amenity->rooms()->exists()) {
+            return back()->withErrors(['error' => 'Cannot delete an amenity that is assigned to rooms.']);
+        }
         $amenity->delete();
 
         return back()->with('success', 'Room amenity deleted.');
