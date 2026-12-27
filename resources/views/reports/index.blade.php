@@ -17,7 +17,6 @@
                     <option value="customers" @selected($type === 'customers')>Customer Report</option>
                     <option value="payments" @selected($type === 'payments')>Payment Report</option>
                     <option value="pending_payments" @selected($type === 'pending_payments')>Pending Payment Report</option>
-                    <option value="inventory" @selected($type === 'inventory')>Inventory Report</option>
                 </select>
             </div>
             <div class="col-6 col-md-2">
@@ -46,16 +45,6 @@
                     <option value="">All Methods</option>
                     @foreach($paymentMethods as $pm)
                         <option value="{{ $pm->id }}" @selected((string) ($filters['payment_method_id'] ?? '') === (string) $pm->id)>{{ $pm->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            @elseif($type === 'inventory')
-            <div class="col-12 col-md-2">
-                <label class="form-label small fw-semibold">Category</label>
-                <select name="category_id" class="form-select form-select-sm">
-                    <option value="">All Categories</option>
-                    @foreach($inventoryCategories as $cat)
-                        <option value="{{ $cat->id }}" @selected((string) ($filters['category_id'] ?? '') === (string) $cat->id)>{{ $cat->name }}</option>
                     @endforeach
                 </select>
             </div>

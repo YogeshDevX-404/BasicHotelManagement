@@ -3,15 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Exports\GenericArrayExport;
+use App\Exports\OccupancyReportExport;
 use App\Models\Booking;
 use App\Models\Customer;
-use App\Models\InventoryCategory;
-use App\Models\InventoryItem;
 use App\Models\Payment;
 use App\Models\PaymentMethod;
 use App\Models\Refund;
 use App\Models\Room;
-use App\Models\StockMovement;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -29,7 +27,6 @@ class ReportController extends Controller
         'customers',
         'payments',
         'pending_payments',
-        'inventory',
     ];
 
     public function index(Request $request): View
@@ -38,7 +35,6 @@ class ReportController extends Controller
         $report = $this->buildReportData($type, $from, $to, $filters);
 
         $paymentMethods = PaymentMethod::orderBy('name')->get();
-        $inventoryCategories = InventoryCategory::orderBy('name')->get();
 
         return view('reports.index', [
             'type' => $type,
@@ -47,7 +43,6 @@ class ReportController extends Controller
             'filters' => $filters,
             'report' => $report,
             'paymentMethods' => $paymentMethods,
-            'inventoryCategories' => $inventoryCategories,
         ]);
     }
 
@@ -70,8 +65,12 @@ class ReportController extends Controller
         [$type, $from, $to, $filters] = $this->parseFilters($request);
         $report = $this->buildReportData($type, $from, $to, $filters);
 
+        $export = $type === 'occupancy'
+            ? new OccupancyReportExport($report)
+            : new GenericArrayExport($report['headers'], $report['rows'], $report['title']);
+
         return Excel::download(
-            new GenericArrayExport($report['headers'], $report['rows'], $report['title']),
+            $export,
             "Report-{$type}-{$from->format('Ymd')}-{$to->format('Ymd')}.xlsx"
         );
     }
@@ -79,12 +78,11 @@ class ReportController extends Controller
     protected function parseFilters(Request $request): array
     {
         $request->validate([
-            'type' => ['nullable', 'string', 'in:'.implode(',', self::VALID_TYPES)],
+            'type' => ['nullable', 'string'],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date'],
             'status' => ['nullable', 'string', 'max:30'],
             'payment_method_id' => ['nullable', 'integer', 'exists:payment_methods,id'],
-            'category_id' => ['nullable', 'integer', 'exists:inventory_categories,id'],
         ]);
 
         $type = $request->string('type', 'daily_revenue')->toString();
@@ -107,7 +105,6 @@ class ReportController extends Controller
         $filters = [
             'status' => $request->filled('status') ? $request->string('status')->toString() : null,
             'payment_method_id' => $request->filled('payment_method_id') ? $request->integer('payment_method_id') : null,
-            'category_id' => $request->filled('category_id') ? $request->integer('category_id') : null,
             'explicit_dates' => $request->filled('from_date') || $request->filled('to_date'),
         ];
 
@@ -125,19 +122,23 @@ class ReportController extends Controller
             'customers' => $this->customerReport($from, $to),
             'payments' => $this->paymentReport($from, $to, $filters['payment_method_id'], $filters['status']),
             'pending_payments' => $this->pendingPaymentReport($from, $to, $filters['explicit_dates']),
-            'inventory' => $this->inventoryReport($from, $to, $filters['category_id']),
             default => $this->groupedRevenueReport($from, $to, 'Y-m-d', 'Daily Revenue Report', 'Date'),
         };
     }
 
     protected function groupedRevenueReport(Carbon $from, Carbon $to, string $bucketFormat, string $title, string $periodLabel): array
     {
+        // BUG-33: payments of cancelled bookings are excluded from revenue (net basis), and
+        // refunds linked to those excluded payments are excluded too so they are not deducted twice.
         $payments = Payment::whereIn('status', ['completed', 'refunded'])
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereBetween('paid_at', [$from, $to])
             ->orderBy('paid_at')
             ->get();
 
-        $refunds = Refund::whereBetween('refunded_at', [$from, $to])->get();
+        $refunds = Refund::whereBetween('refunded_at', [$from, $to])
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->get();
 
         $buckets = [];
         foreach ($payments as $payment) {
@@ -266,13 +267,13 @@ class ReportController extends Controller
         $periodEndExclusive = $to->copy()->startOfDay()->addDay();
         $periodDays = max(1, (int) $periodStart->diffInDays($periodEndExclusive));
 
-        $rooms = Room::with([
+        $rooms = Room::where('is_active', true)->with([
             'category',
             'bookingRooms' => fn ($q) => $q->whereHas('booking', function ($bq) use ($periodStart, $periodEndExclusive) {
-                $bq->whereNotIn('status', ['cancelled'])
+                $bq->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
                     ->whereDate('check_in_date', '<', $periodEndExclusive->toDateString())
                     ->whereDate('check_out_date', '>', $periodStart->toDateString());
-            })->with('booking'),
+            })->with('booking.earlyDeparture'),
         ])->orderBy('room_number')->get();
 
         $totalBookedNights = 0;
@@ -283,15 +284,41 @@ class ReportController extends Controller
             $revenue = 0.0;
 
             foreach ($room->bookingRooms as $br) {
-                $bStart = $br->booking->check_in_date->copy()->startOfDay();
-                $bEnd = $br->booking->check_out_date->copy()->startOfDay();
+                if ($room->status === 'maintenance') {
+                    continue;
+                }
+
+                $booking = $br->booking;
+                $earlyDeparture = $booking->earlyDeparture;
+
+                if ($earlyDeparture) {
+                    $bStart = ($booking->actual_check_in_at ?? $booking->check_in_date)->copy()->startOfDay();
+                    $departureDate = $earlyDeparture->departed_at->copy()->startOfDay();
+                    $calendarNights = $bStart->lt($departureDate)
+                        ? (int) round($bStart->diffInDays($departureDate))
+                        : 0;
+                    $actualNights = min((int) $booking->nights, max(1, $calendarNights));
+                    $bEnd = $bStart->copy()->addDays($actualNights);
+                } else {
+                    $bStart = $booking->check_in_date->copy()->startOfDay();
+                    $bEnd = $booking->check_out_date->copy()->startOfDay();
+                }
+
                 $overlapStart = $bStart->greaterThan($periodStart) ? $bStart : $periodStart;
                 $overlapEnd = $bEnd->lessThan($periodEndExclusive) ? $bEnd : $periodEndExclusive;
 
                 if ($overlapEnd->greaterThan($overlapStart)) {
                     $nights = (int) $overlapStart->diffInDays($overlapEnd);
                     $bookedNights += $nights;
-                    $revenue += $nights * (float) $br->price_per_night;
+
+                    if ($earlyDeparture) {
+                        $revenue += min(
+                            round((float) $br->line_total, 2),
+                            round((float) $br->price_per_night * $nights, 2)
+                        );
+                    } else {
+                        $revenue += $nights * (float) $br->price_per_night;
+                    }
                 }
             }
 
@@ -313,8 +340,10 @@ class ReportController extends Controller
             ];
         })->all();
 
-        $totalCapacityNights = max(1, $rooms->count() * $periodDays);
-        $overallRate = $rooms->count() > 0 ? round(($totalBookedNights / $totalCapacityNights) * 100, 1) : 0;
+        $sellableRoomCount = $rooms->filter(fn ($room) => $room->status !== 'maintenance')->count();
+        $maintenanceRoomCount = $rooms->filter(fn ($room) => $room->status === 'maintenance')->count();
+        $totalCapacityNights = max(1, $sellableRoomCount * $periodDays);
+        $overallRate = $sellableRoomCount > 0 ? round(($totalBookedNights / $totalCapacityNights) * 100, 1) : 0;
 
         return [
             'title' => 'Room Occupancy Report',
@@ -322,7 +351,8 @@ class ReportController extends Controller
             'rows' => $rows,
             'summary' => [
                 'Period Days' => $periodDays,
-                'Total Rooms' => $rooms->count(),
+                'Total Rooms' => $sellableRoomCount,
+                'Maintenance Rooms' => $maintenanceRoomCount,
                 'Booked Room-Nights' => $totalBookedNights,
                 'Overall Occupancy %' => $overallRate.'%',
                 'Room Revenue' => number_format($totalRoomRevenue, 2),
@@ -453,58 +483,6 @@ class ReportController extends Controller
             'summary' => [
                 'Open Bookings' => $bookings->count(),
                 'Total Pending Balance' => number_format((float) $bookings->sum('balance_amount'), 2),
-            ],
-        ];
-    }
-
-    protected function inventoryReport(Carbon $from, Carbon $to, ?int $categoryId = null): array
-    {
-        $items = InventoryItem::with('category')
-            ->when($categoryId, fn ($q) => $q->where('inventory_category_id', $categoryId))
-            ->orderBy('name')
-            ->get();
-
-        $movements = StockMovement::whereBetween('created_at', [$from, $to])
-            ->whereIn('inventory_item_id', $items->pluck('id'))
-            ->get()
-            ->groupBy('inventory_item_id');
-
-        $lowStockCount = 0;
-        $totalValue = 0.0;
-
-        $rows = $items->map(function ($i) use ($movements, &$lowStockCount, &$totalValue) {
-            $itemMovements = $movements->get($i->id, collect());
-            $purchased = (float) $itemMovements->whereIn('movement_type', ['purchase', 'adjustment_in'])->sum('quantity');
-            $consumed = (float) $itemMovements->whereIn('movement_type', ['consumption', 'adjustment_out'])->sum('quantity');
-            $stockValue = round((float) $i->current_stock * (float) $i->unit_cost, 2);
-
-            if ($i->isLowStock()) {
-                $lowStockCount++;
-            }
-            $totalValue += $stockValue;
-
-            return [
-                $i->sku,
-                $i->name,
-                $i->category?->name ?? '-',
-                $i->unit,
-                number_format((float) $i->current_stock, 2, '.', ''),
-                number_format((float) $i->minimum_stock_level, 2, '.', ''),
-                number_format($purchased, 2, '.', ''),
-                number_format($consumed, 2, '.', ''),
-                number_format($stockValue, 2, '.', ''),
-                $i->isLowStock() ? 'LOW STOCK' : 'OK',
-            ];
-        })->all();
-
-        return [
-            'title' => 'Inventory Stock & Movement Report',
-            'headers' => ['SKU', 'Item', 'Category', 'Unit', 'Current Stock', 'Min Level', 'Stock In', 'Stock Out', 'Stock Value', 'Alert'],
-            'rows' => $rows,
-            'summary' => [
-                'Total Items' => $items->count(),
-                'Low Stock' => $lowStockCount,
-                'Total Value' => number_format($totalValue, 2),
             ],
         ];
     }

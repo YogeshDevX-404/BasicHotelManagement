@@ -18,7 +18,12 @@ class RoomController extends Controller
 {
     public function index(Request $request): View
     {
+        $archived = $request->boolean('archived');
         $query = Room::with(['category', 'amenities'])->orderBy('room_number');
+
+        if ($archived) {
+            $query->onlyTrashed();
+        }
 
         if ($request->filled('search')) {
             $term = '%'.$request->string('search').'%';
@@ -36,7 +41,7 @@ class RoomController extends Controller
         $rooms = $query->paginate(12)->withQueryString();
         $categories = RoomCategory::orderBy('name')->get();
 
-        return view('rooms.index', compact('rooms', 'categories'));
+        return view('rooms.index', compact('rooms', 'categories', 'archived'));
     }
 
     public function availability(Request $request): View
@@ -94,16 +99,35 @@ class RoomController extends Controller
 
     public function show(Room $room): View
     {
-        $room->load(['category', 'amenities', 'bookingRooms.booking.customer']);
+        $room->load([
+            'category',
+            'amenities',
+            'bookingRooms.booking.customer',
+            'outgoingTransfers' => fn ($q) => $q->with(['booking', 'toRoom', 'transferredBy'])->latest('transferred_at'),
+            'incomingTransfers' => fn ($q) => $q->with(['booking', 'fromRoom', 'transferredBy'])->latest('transferred_at'),
+        ]);
 
         return view('rooms.show', compact('room'));
     }
 
     public function edit(Room $room): View
     {
-        $room->load('amenities');
+        $room->loadMissing(['category', 'amenities']);
         $categories = RoomCategory::where('is_active', true)->orderBy('name')->get();
         $amenities = RoomAmenity::where('is_active', true)->orderBy('name')->get();
+
+        if ($room->category
+            && ! $room->category->is_active
+            && ! $room->category->trashed()
+            && ! $categories->contains('id', $room->category->id)) {
+            $categories->push($room->category);
+        }
+
+        foreach ($room->amenities as $amenity) {
+            if (! $amenity->is_active && ! $amenities->contains('id', $amenity->id)) {
+                $amenities->push($amenity);
+            }
+        }
 
         return view('rooms.edit', compact('room', 'categories', 'amenities'));
     }
@@ -120,8 +144,36 @@ class RoomController extends Controller
             $data['image_path'] = $request->file('image')->store('rooms', 'public');
         }
 
+        $room->loadMissing('category');
+
+        if ($room->category
+            && ! $room->category->is_active
+            && ! $room->category->trashed()
+            && (! array_key_exists('room_category_id', $data)
+                || $data['room_category_id'] === null
+                || $data['room_category_id'] === '')) {
+            $data['room_category_id'] = $room->room_category_id;
+        }
+
         $room->update($data);
-        $room->amenities()->sync($request->input('amenities', []));
+
+        $submittedAmenityIds = array_values(array_unique(array_map('intval', (array) $request->input('amenities', []))));
+        $requestedRemovalIds = array_values(array_unique(array_map('intval', (array) $request->input('remove_inactive_amenities', []))));
+
+        $inactiveAttachedIds = $room->amenities()
+            ->where('room_amenities.is_active', false)
+            ->pluck('room_amenities.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $removedInactiveIds = array_values(array_intersect($inactiveAttachedIds, $requestedRemovalIds));
+        $preservedInactiveIds = array_values(array_diff($inactiveAttachedIds, $removedInactiveIds));
+        $syncIds = array_values(array_unique(array_merge(
+            array_diff($submittedAmenityIds, $removedInactiveIds),
+            $preservedInactiveIds
+        )));
+
+        $room->amenities()->sync($syncIds);
 
         ActivityLogger::log('room.updated', "Updated room {$room->room_number}", $room);
 
@@ -147,6 +199,22 @@ class RoomController extends Controller
         ActivityLogger::log('room.deleted', "Deleted room {$room->room_number}", $room);
 
         return redirect()->route('rooms.index')->with('success', "Room {$room->room_number} deleted.");
+    }
+
+    public function restore(string $room): RedirectResponse
+    {
+        $room = Room::withTrashed()->findOrFail((int) $room);
+
+        if (! $room->trashed()) {
+            return redirect()->route('rooms.show', $room)
+                ->with('success', "Room {$room->room_number} is already active.");
+        }
+
+        $room->restore();
+        ActivityLogger::log('room.restored', "Restored room {$room->room_number}", $room);
+
+        return redirect()->route('rooms.show', $room)
+            ->with('success', "Room {$room->room_number} restored successfully.");
     }
 
     public function categories(): View

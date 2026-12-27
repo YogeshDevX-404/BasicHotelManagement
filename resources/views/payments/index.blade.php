@@ -33,8 +33,8 @@
                             <input name="search" value="{{ request('search') }}" class="form-control form-control-sm" style="width: 190px;" placeholder="Receipt #, booking #, guest...">
                             <select name="payment_method_id" class="form-select form-select-sm" style="width: 150px;">
                                 <option value="">All Methods</option>
-                                @foreach($paymentMethods as $pm)
-                                    <option value="{{ $pm->id }}" @selected((string) request('payment_method_id') === (string) $pm->id)>{{ $pm->name }}</option>
+                                @foreach($filterPaymentMethods as $pm)
+                                    <option value="{{ $pm->id }}" @selected((string) request('payment_method_id') === (string) $pm->id)>{{ $pm->name }}@if(! $pm->is_active) (Inactive)@endif</option>
                                 @endforeach
                             </select>
                             <select name="status" class="form-select form-select-sm" style="width: 130px;">
@@ -62,7 +62,7 @@
                                         <div class="small text-muted">{{ $p->paid_at->format('d M Y H:i') }}</div>
                                     </td>
                                     <td><a href="{{ route('bookings.show', $p->booking) }}">{{ $p->booking->booking_number }}</a></td>
-                                    <td>{{ $p->customer->full_name }}</td>
+                                    <td>{{ $p->customer->full_name }}@if($p->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                                     <td>
                                         {{ $p->paymentMethod->name }}
                                         <div class="small text-muted">{{ ucfirst($p->payment_type) }}</div>
@@ -123,7 +123,7 @@
                                 @forelse($pendingBookings as $b)
                                 <tr>
                                     <td class="fw-semibold"><a href="{{ route('bookings.show', $b) }}">{{ $b->booking_number }}</a></td>
-                                    <td>{{ $b->customer->full_name }}</td>
+                                    <td>{{ $b->customer->full_name }}@if($b->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                                     <td>{{ $b->invoice?->invoice_number ?? '-' }}</td>
                                     <td>{{ $currencySymbol }}{{ number_format($b->total_amount, 2) }}</td>
                                     <td class="text-success">{{ $currencySymbol }}{{ number_format($b->paid_amount, 2) }}</td>
@@ -194,7 +194,7 @@
                                     </td>
                                     <td>{{ $r->payment?->receipt_number ?? '-' }}</td>
                                     <td><a href="{{ route('bookings.show', $r->booking) }}">{{ $r->booking->booking_number }}</a></td>
-                                    <td>{{ $r->booking->customer->full_name }}</td>
+                                    <td>{{ $r->booking->customer->full_name }}@if($r->booking->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                                     <td class="fw-semibold text-danger">-{{ $currencySymbol }}{{ number_format($r->amount, 2) }}</td>
                                     <td class="small">{{ $r->reason }}</td>
                                     <td>{{ $r->processor?->name ?? 'System' }}</td>
@@ -223,7 +223,7 @@
                                         <div class="small text-muted">{{ $inv->issued_at->format('d M Y') }}</div>
                                     </td>
                                     <td><a href="{{ route('bookings.show', $inv->booking) }}">{{ $inv->booking->booking_number }}</a></td>
-                                    <td>{{ $inv->customer->full_name }}</td>
+                                    <td>{{ $inv->customer->full_name }}@if($inv->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                                     <td class="fw-semibold">{{ $currencySymbol }}{{ number_format($inv->total_amount, 2) }}</td>
                                     <td>
                                         @php($badge = match($inv->status) { 'paid' => 'success', 'partial' => 'warning text-dark', 'void' => 'secondary', default => 'danger' })
@@ -256,7 +256,7 @@
                         <select name="booking_id" class="form-select form-select-sm" required>
                             <option value="">Select booking...</option>
                             @foreach($pendingBookings as $b)
-                                <option value="{{ $b->id }}">{{ $b->booking_number }} - {{ $b->customer->full_name }} (Bal: {{ $currencySymbol }}{{ number_format($b->balance_amount, 2) }})</option>
+                                <option value="{{ $b->id }}">{{ $b->booking_number }} - {{ $b->customer->full_name }}@if($b->customer?->trashed()) (Archived)@endif (Bal: {{ $currencySymbol }}{{ number_format($b->balance_amount, 2) }})</option>
                             @endforeach
                         </select>
                     </div>

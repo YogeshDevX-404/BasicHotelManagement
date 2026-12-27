@@ -17,7 +17,7 @@ th { background: #f1f5f9; text-align: left; }
     <div>{{ $globalHotel->address ?? '' }} | GSTIN: {{ $globalHotel->gstin ?? 'N/A' }}</div>
     <h3>Tax Invoice: {{ $booking->invoice?->invoice_number ?? $booking->booking_number }} ({{ strtoupper($booking->invoice?->status ?? 'unpaid') }})</h3>
 </div>
-<p><strong>Billed To:</strong> {{ $booking->customer->full_name }} ({{ $booking->customer->phone }})</p>
+<p><strong>Billed To:</strong> {{ $booking->customer->full_name }}@if($booking->customer?->trashed()) (Archived)@endif ({{ $booking->customer->phone }})</p>
 <p><strong>Booking #:</strong> {{ $booking->booking_number }} | <strong>Stay:</strong> {{ $booking->check_in_date->format('d M Y') }} to {{ $booking->check_out_date->format('d M Y') }}</p>
 <table>
     <thead><tr><th>Description</th><th class="right">Qty</th><th class="right">Unit Price</th><th class="right">Total</th></tr></thead>

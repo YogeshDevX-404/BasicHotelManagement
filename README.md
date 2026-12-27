@@ -18,7 +18,6 @@ hotel-management-laravel/
 │   │   │   ├── CustomerController.php
 │   │   │   ├── DashboardController.php
 │   │   │   ├── GstReportController.php
-│   │   │   ├── InventoryController.php
 │   │   │   ├── MasterDataController.php
 │   │   │   ├── PaymentController.php
 │   │   │   ├── ReportController.php
@@ -35,12 +34,11 @@ hotel-management-laravel/
 │   │       ├── StoreCustomerRequest.php
 │   │       ├── StorePaymentRequest.php
 │   │       └── StoreRoomRequest.php
-│   ├── Models/ (30 Eloquent Models)
+│   ├── Models/ (24 Eloquent Models)
 │   ├── Providers/AppServiceProvider.php
 │   └── Services/
 │       ├── ActivityLogger.php
 │       ├── BookingService.php
-│       ├── InventoryService.php
 │       ├── PaymentService.php
 │       └── TaxService.php
 ├── bootstrap/
@@ -50,7 +48,7 @@ hotel-management-laravel/
 │   ├── app.php, auth.php, cache.php, database.php, dompdf.php, excel.php,
 │   │   filesystems.php, mail.php, queue.php, session.php, view.php
 ├── database/
-│   ├── migrations/ (6 Normalized PostgreSQL Migrations — 40 tables total)
+│   ├── migrations/ (5 Normalized PostgreSQL Migrations — 34 tables total)
 │   └── seeders/
 │       ├── DatabaseSeeder.php
 │       ├── RbacSeeder.php
@@ -69,7 +67,6 @@ hotel-management-laravel/
 │   ├── bookings/ (index, create, show, edit)
 │   ├── customers/ (index, create, show, edit)
 │   ├── dashboard/ (index)
-│   ├── inventory/ (index, purchases, suppliers, movements)
 │   ├── invoices/ (pdf, print)
 │   ├── layouts/ (app, guest)
 │   ├── master-data/ (index)
@@ -87,7 +84,7 @@ hotel-management-laravel/
 │   ├── Phase1AuthAndSchemaTest.php
 │   ├── Phase2AdminModulesTest.php
 │   ├── Phase3BookingWorkflowTest.php
-│   ├── Phase4InventoryAndPaymentsTest.php
+│   ├── Phase4PaymentsTest.php
 │   └── Phase5ReportsAndPwaTest.php
 ├── .env.example
 ├── artisan
@@ -183,7 +180,7 @@ SEED_DEFAULT_PASSWORD=ChangeMe@123!
 
 ## 5. Migration & Seeding Commands
 
-Run all 6 normalized PostgreSQL migrations and seed RBAC roles, permissions, master data, GST rules, rooms, customers, sample bookings, and inventory:
+Run all 5 normalized PostgreSQL migrations and seed RBAC roles, permissions, master data, GST rules, rooms, customers, and sample bookings:
 
 ```bash
 php artisan migrate --seed
@@ -215,7 +212,6 @@ All seeded accounts read `SEED_DEFAULT_PASSWORD` from `.env` (default: `ChangeMe
 | **Manager** | `manager@grandstayhms.local` | `ChangeMe@123!` |
 | **Receptionist** | `reception@grandstayhms.local` | `ChangeMe@123!` |
 | **Accountant** | `accounts@grandstayhms.local` | `ChangeMe@123!` |
-| **Inventory Staff** | `inventory@grandstayhms.local` | `ChangeMe@123!` |
 
 *(Change passwords immediately before deploying outside local development.)*
 

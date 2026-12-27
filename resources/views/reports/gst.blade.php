@@ -5,7 +5,9 @@
 @section('content')
 <div class="alert alert-info small no-print">
     <i class="bi bi-info-circle me-1"></i>
-    This report summarizes taxable values and CGST/SGST/IGST splits for GST filing preparation. Review figures with your accountant prior to statutory portal submission.
+    This report summarizes taxable values and CGST/SGST/IGST splits for GST filing preparation. Review figures with your accountant prior to statutory portal submission.<br>
+    <strong>GST Reporting Basis: Invoice Issued Date</strong><br>
+    Pending bookings and void invoices are excluded. Unpaid and partially paid issued invoices are included.
 </div>
 
 <div class="card border-0 shadow-sm mb-4 no-print">
@@ -43,14 +45,14 @@
 <div class="card border-0 shadow-sm">
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0">
-            <thead class="table-light"><tr><th>Date</th><th>Booking #</th><th>Invoice #</th><th>Customer</th><th>Mode</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Total Tax</th><th>Total</th></tr></thead>
+            <thead class="table-light"><tr><th>Invoice Date</th><th>Booking #</th><th>Invoice #</th><th>Customer</th><th>Mode</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Total Tax</th><th>Total</th></tr></thead>
             <tbody>
                 @forelse($bookings as $b)
                 <tr>
-                    <td>{{ $b->created_at->format('d M Y') }}</td>
+                    <td>{{ $b->invoice?->issued_at?->format('d M Y') ?? '-' }}</td>
                     <td><a href="{{ route('bookings.show', $b) }}">{{ $b->booking_number }}</a></td>
                     <td>{{ $b->invoice?->invoice_number ?? '-' }}</td>
-                    <td>{{ $b->customer->full_name }}</td>
+                    <td>{{ $b->customer->full_name }}@if($b->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                     <td><span class="badge bg-light text-dark border">{{ strtoupper(str_replace('_', '-', $b->gst_type)) }}</span></td>
                     <td>{{ number_format($b->taxable_amount, 2) }}</td>
                     <td>{{ number_format($b->taxes->where('tax_type', 'cgst')->sum('tax_amount'), 2) }}</td>

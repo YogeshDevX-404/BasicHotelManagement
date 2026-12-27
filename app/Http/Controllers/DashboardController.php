@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Customer;
-use App\Models\InventoryItem;
 use App\Models\Payment;
+use App\Models\Refund;
 use App\Models\Room;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -34,29 +34,55 @@ class DashboardController extends Controller
 
         $totalCustomers = Customer::count();
 
-        $todayRevenue = (float) Payment::whereDate('paid_at', $today)
-            ->where('status', 'completed')
+        // BUG-33: payments of cancelled bookings are excluded from active booking revenue (net basis).
+        // BUG-11: revenue is net of executed refunds on the refund-date basis (Option B).
+        $todayStart = $today->copy()->startOfDay();
+        $todayEnd = $today->copy()->endOfDay();
+
+        $todayGrossPayments = (float) Payment::whereBetween('paid_at', [$todayStart, $todayEnd])
+            ->whereIn('status', ['completed', 'refunded'])
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->sum('amount');
+
+        $todayRefunds = (float) Refund::whereBetween('refunded_at', [$todayStart, $todayEnd])
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->sum('amount');
+
+        $todayRevenue = round($todayGrossPayments - $todayRefunds, 2);
 
         $pendingPayments = (float) Booking::whereNotIn('status', ['cancelled'])
             ->where('balance_amount', '>', 0)
             ->sum('balance_amount');
 
-        $yearMonthExpression = match (DB::connection()->getDriverName()) {
-            'pgsql' => "TO_CHAR(paid_at, 'YYYY-MM')",
-            'sqlite' => "strftime('%Y-%m', paid_at)",
+        $yearMonthExpression = fn (string $column) => match (DB::connection()->getDriverName()) {
+            'pgsql' => "TO_CHAR({$column}, 'YYYY-MM')",
+            'sqlite' => "strftime('%Y-%m', {$column})",
             default => throw new \LogicException('Unsupported database driver for dashboard revenue aggregation.'),
         };
 
         $months = collect(range(5, 0))->map(fn ($i) => Carbon::now()->subMonths($i)->startOfMonth());
-        $revenueMap = Payment::selectRaw($yearMonthExpression.' as ym, SUM(amount) as total')
-            ->where('status', 'completed')
-            ->where('paid_at', '>=', Carbon::now()->subMonths(5)->startOfMonth())
+        $revenueWindowStart = Carbon::now()->subMonths(5)->startOfMonth();
+
+        // BUG-11: gross payments include 'refunded' so full refunds are not removed from gross and deducted again.
+        $grossRevenueMap = Payment::selectRaw($yearMonthExpression('paid_at').' as ym, SUM(amount) as total')
+            ->whereIn('status', ['completed', 'refunded'])
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->where('paid_at', '>=', $revenueWindowStart)
+            ->groupBy('ym')
+            ->pluck('total', 'ym');
+
+        $refundRevenueMap = Refund::selectRaw($yearMonthExpression('refunded_at').' as ym, SUM(amount) as total')
+            ->whereHas('booking', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->where('refunded_at', '>=', $revenueWindowStart)
             ->groupBy('ym')
             ->pluck('total', 'ym');
 
         $revenueLabels = $months->map(fn ($m) => $m->format('M Y'))->all();
-        $revenueSeries = $months->map(fn ($m) => round((float) ($revenueMap[$m->format('Y-m')] ?? 0), 2))->all();
+        $revenueSeries = $months->map(function ($m) use ($grossRevenueMap, $refundRevenueMap) {
+            $key = $m->format('Y-m');
+
+            return round((float) ($grossRevenueMap[$key] ?? 0) - (float) ($refundRevenueMap[$key] ?? 0), 2);
+        })->all();
 
         $occupancyData = [
             'Available' => $availableRooms,
@@ -76,11 +102,6 @@ class DashboardController extends Controller
             ->limit(6)
             ->get();
 
-        $lowStockItems = InventoryItem::whereColumn('current_stock', '<=', 'minimum_stock_level')
-            ->where('is_active', true)
-            ->limit(5)
-            ->get();
-
         return view('dashboard.index', compact(
             'totalRooms',
             'availableRooms',
@@ -95,8 +116,7 @@ class DashboardController extends Controller
             'revenueSeries',
             'occupancyData',
             'recentBookings',
-            'recentTransactions',
-            'lowStockItems'
+            'recentTransactions'
         ));
     }
 }

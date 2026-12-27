@@ -5,6 +5,21 @@
 @section('content')
 <div class="card border-0 shadow-sm">
     <div class="card-body">
+        @php
+            $inactiveSettingMasterData = collect([
+                'Country' => $hotel->country,
+                'State' => $hotel->state,
+                'City' => $hotel->city,
+                'Currency' => $setting->currency,
+            ])->filter(fn ($item) => $item && ! $item->is_active);
+        @endphp
+        @if($inactiveSettingMasterData->isNotEmpty())
+            <div class="alert alert-warning small">
+                <strong>Inactive master data in use:</strong>
+                {{ $inactiveSettingMasterData->map(fn ($item, $label) => $label.': '.($item->name ?? $item->code))->implode(', ') }}.
+                Existing inactive selections are preserved on save unless you explicitly clear them or choose a different active value.
+            </div>
+        @endif
         <form method="POST" action="{{ route('settings.update') }}" enctype="multipart/form-data">
             @csrf @method('PUT')
             <div class="row g-3">
@@ -16,22 +31,40 @@
                     <label class="form-label small fw-semibold">Country</label>
                     <select name="country_id" class="form-select">
                         <option value="">Select Country...</option>
-                        @foreach($countries as $c)<option value="{{ $c->id }}" @selected($hotel->country_id == $c->id)>{{ $c->name }}</option>@endforeach
+                        @foreach($countries as $c)<option value="{{ $c->id }}" @selected(old('country_id', $hotel->country_id) == $c->id)>{{ $c->name }}@if(! $c->is_active) (Inactive)@endif</option>@endforeach
                     </select>
+                    @if($hotel->country && ! $hotel->country->is_active)
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" name="clear_inactive_country" value="1" id="clearInactiveCountry" @checked(old('clear_inactive_country'))>
+                        <label class="form-check-label small text-danger" for="clearInactiveCountry">Clear inactive Country selection</label>
+                    </div>
+                    @endif
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold">State</label>
                     <select name="state_id" class="form-select">
                         <option value="">Select State...</option>
-                        @foreach($states as $s)<option value="{{ $s->id }}" @selected($hotel->state_id == $s->id)>{{ $s->name }}</option>@endforeach
+                        @foreach($states as $s)<option value="{{ $s->id }}" @selected(old('state_id', $hotel->state_id) == $s->id)>{{ $s->name }}@if(! $s->is_active) (Inactive)@endif</option>@endforeach
                     </select>
+                    @if($hotel->state && ! $hotel->state->is_active)
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" name="clear_inactive_state" value="1" id="clearInactiveState" @checked(old('clear_inactive_state'))>
+                        <label class="form-check-label small text-danger" for="clearInactiveState">Clear inactive State selection</label>
+                    </div>
+                    @endif
                 </div>
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold">City</label>
                     <select name="city_id" class="form-select">
                         <option value="">Select City...</option>
-                        @foreach($cities as $ct)<option value="{{ $ct->id }}" @selected($hotel->city_id == $ct->id)>{{ $ct->name }}</option>@endforeach
+                        @foreach($cities as $ct)<option value="{{ $ct->id }}" @selected(old('city_id', $hotel->city_id) == $ct->id)>{{ $ct->name }}@if(! $ct->is_active) (Inactive)@endif</option>@endforeach
                     </select>
+                    @if($hotel->city && ! $hotel->city->is_active)
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" name="clear_inactive_city" value="1" id="clearInactiveCity" @checked(old('clear_inactive_city'))>
+                        <label class="form-check-label small text-danger" for="clearInactiveCity">Clear inactive City selection</label>
+                    </div>
+                    @endif
                 </div>
 
                 <div class="col-md-4"><label class="form-label small fw-semibold">GSTIN</label><input name="gstin" value="{{ old('gstin', $hotel->gstin) }}" class="form-control"></div>
@@ -39,7 +72,7 @@
                     <label class="form-label small fw-semibold">Default Currency *</label>
                     <select name="currency_id" class="form-select" required>
                         @foreach($currencies as $cur)
-                            <option value="{{ $cur->id }}" @selected($setting->currency_id == $cur->id)>{{ $cur->code }} ({{ $cur->symbol }})</option>
+                            <option value="{{ $cur->id }}" @selected(old('currency_id', $setting->currency_id) == $cur->id)>{{ $cur->code }} ({{ $cur->symbol }})@if(! $cur->is_active) (Inactive)@endif</option>
                         @endforeach
                     </select>
                 </div>

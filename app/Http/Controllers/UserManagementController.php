@@ -9,6 +9,7 @@ use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -84,8 +85,35 @@ class UserManagementController extends Controller
             $payload['password'] = Hash::make($data['password']);
         }
 
-        $user->update($payload);
-        $user->roles()->sync([$data['role_id']]);
+        $blocked = DB::transaction(function () use ($user, $data, $payload): bool {
+            $adminRoleId = $this->adminRoleId();
+
+            if ($adminRoleId === null) {
+                return false;
+            }
+
+            $this->lockAdminRoleUsers($adminRoleId);
+            $activeAdminIds = $this->activeAdminIds($adminRoleId);
+
+            $keepsAdminAccess = $payload['is_active'] && (int) $data['role_id'] === $adminRoleId;
+
+            if (! $keepsAdminAccess
+                && $activeAdminIds->contains(fn ($id) => $id === (int) $user->id)
+                && ! $activeAdminIds->contains(fn ($id) => $id !== (int) $user->id)) {
+                return true;
+            }
+
+            $user->update($payload);
+            $user->roles()->sync([$data['role_id']]);
+
+            return false;
+        });
+
+        if ($blocked) {
+            return back()->withErrors([
+                'role_id' => 'At least one active Admin must remain. Promote or activate another Admin before removing this account\'s Admin access.',
+            ])->withInput();
+        }
 
         ActivityLogger::log('user.updated', "Updated user {$user->email}", $user);
 
@@ -98,8 +126,29 @@ class UserManagementController extends Controller
             return back()->withErrors(['error' => 'You cannot delete your own active account.']);
         }
 
-        $user->update(['is_active' => false]);
-        $user->delete();
+        $blocked = DB::transaction(function () use ($user): bool {
+            $adminRoleId = $this->adminRoleId();
+
+            if ($adminRoleId !== null) {
+                $this->lockAdminRoleUsers($adminRoleId);
+                $activeAdminIds = $this->activeAdminIds($adminRoleId);
+
+                if ($activeAdminIds->contains(fn ($id) => $id === (int) $user->id)
+                    && ! $activeAdminIds->contains(fn ($id) => $id !== (int) $user->id)) {
+                    return true;
+                }
+            }
+
+            $user->update(['is_active' => false]);
+            $user->delete();
+
+            return false;
+        });
+
+        if ($blocked) {
+            return back()->withErrors(['error' => 'Cannot archive the last active Admin.']);
+        }
+
         ActivityLogger::log('user.deleted', "Archived user {$user->email}", $user);
 
         return back()->with('success', "User {$user->name} archived.");
@@ -170,5 +219,40 @@ class UserManagementController extends Controller
         ActivityLogger::log('role.permissions', "Updated permissions for role {$role->name}", $role);
 
         return back()->with('success', "Permissions updated for {$role->name}.");
+    }
+
+    private function adminRoleId(): ?int
+    {
+        $id = Role::where('slug', 'admin')->value('id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * Takes row locks on every non-deleted user holding the Admin role, in a deterministic
+     * order, so concurrent admin-removing writes are serialised.
+     */
+    private function lockAdminRoleUsers(int $adminRoleId): void
+    {
+        User::query()
+            ->whereHas('roles', fn ($query) => $query->where('roles.id', $adminRoleId))
+            ->orderBy('users.id')
+            ->lockForUpdate()
+            ->pluck('users.id');
+    }
+
+    /**
+     * Counts active (non-deleted) Admin users from a fresh statement snapshot taken after
+     * the locks above were acquired, so a waiting transaction sees the winner's changes.
+     *
+     * @return \Illuminate\Support\Collection<int, int>
+     */
+    private function activeAdminIds(int $adminRoleId)
+    {
+        return User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($query) => $query->where('roles.id', $adminRoleId))
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id);
     }
 }

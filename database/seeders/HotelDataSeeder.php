@@ -3,19 +3,14 @@
 namespace Database\Seeders;
 
 use App\Models\Customer;
-use App\Models\InventoryCategory;
-use App\Models\InventoryItem;
 use App\Models\PaymentMethod;
 use App\Models\Room;
 use App\Models\RoomAmenity;
 use App\Models\RoomCategory;
-use App\Models\StockMovement;
-use App\Models\Supplier;
 use App\Models\User;
 use App\Services\BookingService;
 use App\Services\PaymentService;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 
 class HotelDataSeeder extends Seeder
 {
@@ -112,53 +107,6 @@ class HotelDataSeeder extends Seeder
                 'payment_method_id' => $upi->id,
                 'reference_number' => 'UPI-DEMO-9045',
             ], $admin);
-        }
-
-        // Inventory seed
-        $invCats = ['Housekeeping Supplies', 'Toiletries', 'Linens & Towels', 'Minibar & Beverages'];
-        $invCatMap = [];
-        foreach ($invCats as $ic) {
-            $invCatMap[$ic] = InventoryCategory::firstOrCreate(
-                ['slug' => Str::slug($ic)],
-                ['name' => $ic]
-            );
-        }
-
-        Supplier::firstOrCreate(
-            ['name' => 'Apex Hospitality Supplies'],
-            ['contact_person' => 'Ramesh Gupta', 'phone' => '+91-9822004455', 'email' => 'orders@apexhospitality.local', 'gstin' => '27AABCA9988K1Z2']
-        );
-
-        $items = [
-            ['cat' => 'Toiletries', 'name' => 'Herbal Bath Soap 35g', 'sku' => 'INV-SOAP-35', 'unit' => 'pcs', 'current_stock' => 240, 'minimum_stock_level' => 50, 'unit_cost' => 18.00],
-            ['cat' => 'Toiletries', 'name' => 'Shampoo Mini Bottle 50ml', 'sku' => 'INV-SHMP-50', 'unit' => 'bottles', 'current_stock' => 18, 'minimum_stock_level' => 30, 'unit_cost' => 24.00],
-            ['cat' => 'Linens & Towels', 'name' => 'Egyptian Cotton Bath Towel', 'sku' => 'INV-TWL-01', 'unit' => 'pcs', 'current_stock' => 65, 'minimum_stock_level' => 20, 'unit_cost' => 420.00],
-            ['cat' => 'Minibar & Beverages', 'name' => 'Mineral Water 500ml', 'sku' => 'INV-WTR-500', 'unit' => 'bottles', 'current_stock' => 12, 'minimum_stock_level' => 40, 'unit_cost' => 12.00],
-        ];
-
-        foreach ($items as $it) {
-            $item = InventoryItem::firstOrCreate(
-                ['sku' => $it['sku']],
-                [
-                    'inventory_category_id' => $invCatMap[$it['cat']]->id,
-                    'name' => $it['name'],
-                    'unit' => $it['unit'],
-                    'current_stock' => $it['current_stock'],
-                    'minimum_stock_level' => $it['minimum_stock_level'],
-                    'unit_cost' => $it['unit_cost'],
-                    'is_active' => true,
-                ]
-            );
-            if ($admin && $item->stockMovements()->count() === 0) {
-                StockMovement::create([
-                    'inventory_item_id' => $item->id,
-                    'user_id' => $admin->id,
-                    'movement_type' => 'adjustment_in',
-                    'quantity' => $item->current_stock,
-                    'balance_after' => $item->current_stock,
-                    'notes' => 'Initial opening stock',
-                ]);
-            }
         }
     }
 }

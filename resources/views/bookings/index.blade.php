@@ -43,7 +43,7 @@
                 @forelse($bookings as $b)
                 <tr>
                     <td><a href="{{ route('bookings.show', $b) }}" class="fw-semibold text-decoration-none">{{ $b->booking_number }}</a></td>
-                    <td>{{ $b->customer->full_name }}<div class="small text-muted">{{ $b->customer->phone }}</div></td>
+                    <td>{{ $b->customer->full_name }}@if($b->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif<div class="small text-muted">{{ $b->customer->phone }}</div></td>
                     <td>{{ $b->bookingRooms->pluck('room.room_number')->join(', ') }}</td>
                     <td>{{ $b->check_in_date->format('d M Y') }}</td>
                     <td>{{ $b->check_out_date->format('d M Y') }}</td>

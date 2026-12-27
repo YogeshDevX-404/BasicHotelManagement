@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Room;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,10 +15,38 @@ class StoreRoomRequest extends FormRequest
 
     public function rules(): array
     {
-        $roomId = $this->route('room')?->id;
+        $room = $this->route('room');
+        $roomId = $room?->id;
+        $attachedInactiveAmenityIds = $room instanceof Room
+            ? $room->amenities()
+                ->where('room_amenities.is_active', false)
+                ->pluck('room_amenities.id')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
+        $currentCategory = $room instanceof Room ? $room->category : null;
+        $currentInactiveCategoryId = $currentCategory
+            && ! $currentCategory->is_active
+            && ! $currentCategory->trashed()
+                ? (int) $currentCategory->id
+                : null;
+        $preserveInactiveCategory = $currentInactiveCategoryId !== null && ! $this->filled('room_category_id');
+
+        $categoryRule = Rule::exists('room_categories', 'id')->whereNull('deleted_at');
+
+        if ($currentInactiveCategoryId !== null) {
+            $categoryRule->where(function ($query) use ($currentInactiveCategoryId) {
+                $query->where('is_active', true)->orWhere('id', $currentInactiveCategoryId);
+            });
+        } else {
+            $categoryRule->where('is_active', true);
+        }
 
         return [
-            'room_category_id' => ['required', 'integer', 'exists:room_categories,id'],
+            'room_category_id' => $preserveInactiveCategory
+                ? ['nullable', 'integer', $categoryRule]
+                : ['required', 'integer', $categoryRule],
             'room_number' => [
                 'required',
                 'string',
@@ -30,7 +59,18 @@ class StoreRoomRequest extends FormRequest
             'status' => ['required', 'in:available,occupied,reserved,cleaning,maintenance'],
             'description' => ['nullable', 'string', 'max:2000'],
             'amenities' => ['nullable', 'array'],
-            'amenities.*' => ['integer', 'exists:room_amenities,id'],
+            'amenities.*' => [
+                'integer',
+                Rule::exists('room_amenities', 'id')->where(function ($query) use ($attachedInactiveAmenityIds) {
+                    $query->where('is_active', true);
+
+                    if ($attachedInactiveAmenityIds !== []) {
+                        $query->orWhereIn('id', $attachedInactiveAmenityIds);
+                    }
+                }),
+            ],
+            'remove_inactive_amenities' => ['nullable', 'array'],
+            'remove_inactive_amenities.*' => ['integer'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'is_active' => ['nullable', 'boolean'],
         ];

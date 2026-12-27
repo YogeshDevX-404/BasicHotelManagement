@@ -48,19 +48,6 @@
     </div>
 </div>
 
-@if($lowStockItems->isNotEmpty())
-<div class="alert alert-warning d-flex align-items-center justify-content-between shadow-sm mb-4">
-    <div>
-        <i class="bi bi-exclamation-triangle-fill me-2"></i>
-        <strong>Low Stock Alert:</strong>
-        {{ $lowStockItems->pluck('name')->join(', ') }}
-    </div>
-    @if(auth()->user()->hasPermission('inventory.view'))
-        <a href="{{ route('inventory.index', ['low_stock' => 1]) }}" class="btn btn-sm btn-warning">Review Inventory</a>
-    @endif
-</div>
-@endif
-
 <div class="row g-3 mb-4">
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm h-100">
@@ -104,7 +91,7 @@
                         @forelse($recentBookings as $b)
                         <tr>
                             <td><a href="{{ route('bookings.show', $b) }}" class="fw-semibold text-decoration-none">{{ $b->booking_number }}</a></td>
-                            <td>{{ $b->customer->full_name }}</td>
+                            <td>{{ $b->customer->full_name }}@if($b->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</td>
                             <td>{{ $b->bookingRooms->pluck('room.room_number')->join(', ') }}</td>
                             <td><span class="badge bg-secondary">{{ ucfirst(str_replace('_', ' ', $b->status)) }}</span></td>
                             <td class="text-end">{{ $currencySymbol }}{{ number_format($b->total_amount, 2) }}</td>
@@ -137,7 +124,7 @@
                     <tbody>
                         @forelse($recentTransactions as $t)
                         <tr>
-                            <td>{{ $t->receipt_number }}<div class="small text-muted">{{ $t->customer->full_name }}</div></td>
+                            <td>{{ $t->receipt_number }}<div class="small text-muted">{{ $t->customer->full_name }}@if($t->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</div></td>
                             <td>{{ $t->paymentMethod->name }}</td>
                             <td class="text-end fw-semibold text-success">{{ $currencySymbol }}{{ number_format($t->amount, 2) }}</td>
                         </tr>

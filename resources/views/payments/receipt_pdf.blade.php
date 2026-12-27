@@ -18,7 +18,7 @@ th { background: #f1f5f9; width: 35%; }
     <h3>Payment Receipt: {{ $payment->receipt_number }}</h3>
 </div>
 <p><strong>Date:</strong> {{ $payment->paid_at->format('d M Y h:i A') }} | <strong>Status:</strong> {{ strtoupper($payment->status) }}</p>
-<p><strong>Received From:</strong> {{ $payment->customer->full_name }} ({{ $payment->customer->phone }})</p>
+<p><strong>Received From:</strong> {{ $payment->customer->full_name }}@if($payment->customer?->trashed()) (Archived)@endif ({{ $payment->customer->phone }})</p>
 <p><strong>Booking #:</strong> {{ $payment->booking->booking_number }} | <strong>Rooms:</strong> {{ $payment->booking->bookingRooms->map(fn($br) => 'Room ' . $br->room->room_number)->join(', ') }}</p>
 <table>
     <tr><th>Payment Method</th><td>{{ $payment->paymentMethod->name }}</td></tr>

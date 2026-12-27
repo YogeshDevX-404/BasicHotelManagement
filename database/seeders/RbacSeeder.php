@@ -17,7 +17,6 @@ class RbacSeeder extends Seeder
             'bookings' => ['bookings.view', 'bookings.create', 'bookings.edit', 'bookings.checkin', 'bookings.checkout', 'bookings.cancel'],
             'rooms' => ['rooms.view', 'rooms.manage'],
             'customers' => ['customers.view', 'customers.manage'],
-            'inventory' => ['inventory.view', 'inventory.manage'],
             'payments' => ['payments.view', 'payments.create', 'payments.refund'],
             'reports' => ['reports.view', 'reports.gst'],
             'master_data' => ['master_data.manage'],
@@ -53,7 +52,7 @@ class RbacSeeder extends Seeder
                     'dashboard.view', 'bookings.view', 'bookings.create', 'bookings.edit',
                     'bookings.checkin', 'bookings.checkout', 'bookings.cancel',
                     'rooms.view', 'rooms.manage', 'customers.view', 'customers.manage',
-                    'inventory.view', 'inventory.manage', 'payments.view', 'payments.create',
+                    'payments.view', 'payments.create',
                     'payments.refund', 'reports.view', 'reports.gst', 'master_data.manage', 'taxes.manage',
                 ],
             ],
@@ -72,13 +71,6 @@ class RbacSeeder extends Seeder
                 'permissions' => [
                     'dashboard.view', 'bookings.view', 'payments.view', 'payments.create',
                     'payments.refund', 'reports.view', 'reports.gst', 'taxes.manage',
-                ],
-            ],
-            'inventory_staff' => [
-                'name' => 'Inventory Staff',
-                'description' => 'Stock, purchases, suppliers, and consumption logs',
-                'permissions' => [
-                    'dashboard.view', 'inventory.view', 'inventory.manage', 'reports.view',
                 ],
             ],
         ];
@@ -100,7 +92,6 @@ class RbacSeeder extends Seeder
             ['name' => 'Priya Sharma (Manager)', 'email' => 'manager@grandstayhms.local', 'phone' => '+91-9876543211', 'role' => 'manager'],
             ['name' => 'Arjun Mehta (Reception)', 'email' => 'reception@grandstayhms.local', 'phone' => '+91-9876543212', 'role' => 'receptionist'],
             ['name' => 'Neha Kapoor (Accounts)', 'email' => 'accounts@grandstayhms.local', 'phone' => '+91-9876543213', 'role' => 'accountant'],
-            ['name' => 'Vikram Nair (Inventory)', 'email' => 'inventory@grandstayhms.local', 'phone' => '+91-9876543214', 'role' => 'inventory_staff'],
         ];
 
         $defaultPassword = env('SEED_DEFAULT_PASSWORD', 'ChangeMe@123!');

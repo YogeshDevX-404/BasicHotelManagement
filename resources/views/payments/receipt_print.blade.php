@@ -42,7 +42,7 @@
 
         <div class="row small mb-3">
             <div class="col-sm-6">
-                <div><strong>Received From:</strong> {{ $payment->customer->full_name }}</div>
+                <div><strong>Received From:</strong> {{ $payment->customer->full_name }}@if($payment->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</div>
                 <div class="text-muted">{{ $payment->customer->phone }}</div>
             </div>
             <div class="col-sm-6 text-sm-end mt-2 mt-sm-0">

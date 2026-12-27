@@ -41,7 +41,7 @@ class Booking extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     public function creator(): BelongsTo
@@ -77,5 +77,25 @@ class Booking extends Model
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
+    }
+
+    public function roomTransfers(): HasMany
+    {
+        return $this->hasMany(BookingRoomTransfer::class);
+    }
+
+    public function earlyDeparture(): HasOne
+    {
+        return $this->hasOne(BookingEarlyDeparture::class);
+    }
+
+    public function cancellationSettlements(): HasMany
+    {
+        return $this->hasMany(BookingCancellationSettlement::class);
+    }
+
+    public function latestCancellationSettlement(): HasOne
+    {
+        return $this->hasOne(BookingCancellationSettlement::class)->latestOfMany();
     }
 }

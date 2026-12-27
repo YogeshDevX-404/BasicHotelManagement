@@ -8,6 +8,27 @@
         <form method="POST" action="{{ isset($room) ? route('rooms.update', $room) : route('rooms.store') }}" enctype="multipart/form-data">
             @csrf
             @if(isset($room)) @method('PUT') @endif
+            @php
+                $inactiveRoomCategory = isset($room)
+                    && $room->category
+                    && ! $room->category->is_active
+                    && ! $room->category->trashed()
+                        ? $room->category
+                        : null;
+                $currentRoomCategoryId = isset($room) ? (string) $room->room_category_id : '';
+                $categoryIds = $categories->pluck('id')->map(fn ($id) => (string) $id)->all();
+                $oldRoomCategoryId = old('room_category_id');
+                $selectedRoomCategoryId = is_scalar($oldRoomCategoryId)
+                    && in_array((string) $oldRoomCategoryId, $categoryIds, true)
+                        ? (string) $oldRoomCategoryId
+                        : $currentRoomCategoryId;
+            @endphp
+            @if($inactiveRoomCategory)
+                <div class="alert alert-warning small">
+                    <strong>Inactive room category in use:</strong>
+                    {{ $inactiveRoomCategory->name }} (Inactive). This category is preserved on save unless you select another active category.
+                </div>
+            @endif
             <div class="row g-3">
                 <div class="col-md-4">
                     <label class="form-label small fw-semibold">Room Number *</label>
@@ -17,7 +38,7 @@
                     <label class="form-label small fw-semibold">Category *</label>
                     <select name="room_category_id" class="form-select" required>
                         @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" @selected(old('room_category_id', $room->room_category_id ?? '') == $cat->id)>{{ $cat->name }}</option>
+                            <option value="{{ $cat->id }}" @selected($selectedRoomCategoryId === (string) $cat->id)>{{ $cat->name }}@if(! $cat->is_active) (Inactive)@endif</option>
                         @endforeach
                     </select>
                 </div>
@@ -43,15 +64,41 @@
                 </div>
                 <div class="col-12">
                     <label class="form-label small fw-semibold">Amenities</label>
+                    @php
+                        $activeAmenities = $amenities->where('is_active', true);
+                        $inactiveAttachedAmenities = isset($room) ? $room->amenities->where('is_active', false) : collect();
+                        $selectedAmenities = old('amenities', isset($room) ? $room->amenities->pluck('id')->all() : []);
+                    @endphp
+                    @if($inactiveAttachedAmenities->isNotEmpty())
+                    <div class="alert alert-warning small">
+                        This room has inactive amenities attached. They are preserved on save unless you explicitly tick <strong>Remove</strong> for them below.
+                    </div>
+                    @endif
                     <div class="d-flex flex-wrap gap-3">
-                        @php($selectedAmenities = old('amenities', isset($room) ? $room->amenities->pluck('id')->all() : []))
-                        @foreach($amenities as $am)
+                        @foreach($activeAmenities as $am)
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="amenities[]" value="{{ $am->id }}" id="am{{ $am->id }}" @checked(in_array($am->id, $selectedAmenities))>
                             <label class="form-check-label small" for="am{{ $am->id }}">{{ $am->name }}</label>
                         </div>
                         @endforeach
                     </div>
+                    @if($inactiveAttachedAmenities->isNotEmpty())
+                    <div class="mt-2">
+                        <div class="small fw-semibold text-warning-emphasis">Inactive attached amenities</div>
+                        <div class="d-flex flex-wrap gap-3 mt-1">
+                            @foreach($inactiveAttachedAmenities as $am)
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" disabled checked>
+                                <label class="form-check-label small">{{ $am->name }} (Inactive)</label>
+                                <div class="form-check ms-4">
+                                    <input class="form-check-input" type="checkbox" name="remove_inactive_amenities[]" value="{{ $am->id }}" id="removeInactiveAm{{ $am->id }}" @checked(in_array($am->id, (array) old('remove_inactive_amenities', [])))>
+                                    <label class="form-check-label small text-danger" for="removeInactiveAm{{ $am->id }}">Remove</label>
+                                </div>
+                            </div>
+                            @endforeach
+                        </div>
+                    </div>
+                    @endif
                 </div>
                 <div class="col-md-6">
                     <label class="form-label small fw-semibold">Room Image (Optional)</label>

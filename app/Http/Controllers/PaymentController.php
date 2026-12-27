@@ -60,12 +60,21 @@ class PaymentController extends Controller
 
         $paymentMethods = PaymentMethod::where('is_active', true)->orderBy('name')->get();
 
+        $filterPaymentMethods = PaymentMethod::query()
+            ->where(function ($query) {
+                $query->where('is_active', true)
+                    ->orWhereHas('payments');
+            })
+            ->orderBy('name')
+            ->get();
+
         return view('payments.index', compact(
             'payments',
             'pendingBookings',
             'refunds',
             'invoices',
-            'paymentMethods'
+            'paymentMethods',
+            'filterPaymentMethods'
         ));
     }
 

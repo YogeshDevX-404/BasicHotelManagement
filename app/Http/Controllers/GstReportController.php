@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exports\GenericArrayExport;
 use App\Models\Booking;
+use App\Models\Invoice;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -31,14 +32,14 @@ class GstReportController extends Controller
     {
         [$from, $to, $gstType, $bookings] = $this->queryGstData($request);
 
-        $headers = ['Date', 'Booking #', 'Invoice #', 'Customer', 'GST Mode', 'Taxable Amount', 'CGST', 'SGST', 'IGST', 'Total Tax', 'Grand Total'];
+        $headers = ['Invoice Date', 'Booking #', 'Invoice #', 'Customer', 'GST Mode', 'Taxable Amount', 'CGST', 'SGST', 'IGST', 'Total Tax', 'Grand Total'];
         $rows = $bookings->map(function ($b) {
             $cgst = $b->taxes->where('tax_type', 'cgst')->sum('tax_amount');
             $sgst = $b->taxes->where('tax_type', 'sgst')->sum('tax_amount');
             $igst = $b->taxes->where('tax_type', 'igst')->sum('tax_amount');
 
             return [
-                $b->created_at->format('Y-m-d'),
+                $b->invoice?->issued_at?->format('Y-m-d') ?? '-',
                 $b->booking_number,
                 $b->invoice?->invoice_number ?? '-',
                 $b->customer?->full_name ?? '-',
@@ -82,11 +83,19 @@ class GstReportController extends Controller
         $gstType = $request->filled('gst_type') ? $request->string('gst_type')->toString() : null;
 
         $bookings = Booking::with(['customer', 'taxes', 'invoice'])
-            ->whereNotIn('status', ['cancelled'])
-            ->whereDate('created_at', '>=', $from)
-            ->whereDate('created_at', '<=', $to)
+            ->whereIn('status', ['confirmed', 'checked_in', 'checked_out'])
+            ->whereHas('invoice', function ($query) use ($from, $to) {
+                $query->whereIn('status', ['unpaid', 'partial', 'paid'])
+                    ->whereDate('issued_at', '>=', $from)
+                    ->whereDate('issued_at', '<=', $to);
+            })
             ->when($gstType, fn ($q) => $q->where('gst_type', $gstType))
-            ->orderBy('created_at')
+            ->orderBy(
+                Invoice::select('issued_at')
+                    ->whereColumn('invoices.booking_id', 'bookings.id')
+                    ->limit(1)
+            )
+            ->orderBy('bookings.id')
             ->get();
 
         $totals = [

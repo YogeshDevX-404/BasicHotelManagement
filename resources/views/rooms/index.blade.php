@@ -4,7 +4,17 @@
 
 @section('content')
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    @php
+        $filterQuery = array_filter([
+            'search' => request('search'),
+            'category_id' => request('category_id'),
+            'status' => request('status'),
+        ], fn ($value) => $value !== null && $value !== '');
+    @endphp
     <form class="d-flex flex-wrap gap-2" method="GET">
+        @if($archived)
+        <input type="hidden" name="archived" value="1">
+        @endif
         <input type="text" name="search" value="{{ request('search') }}" class="form-control form-control-sm" placeholder="Room # or type...">
         <select name="category_id" class="form-select form-select-sm" style="width: 170px;">
             <option value="">All Categories</option>
@@ -21,9 +31,14 @@
         <button class="btn btn-sm btn-outline-primary">Filter</button>
     </form>
     <div class="d-flex flex-wrap gap-2">
+        @if($archived)
+        <a href="{{ route('rooms.index', $filterQuery) }}" class="btn btn-outline-secondary btn-sm">Active Rooms</a>
+        @else
+        <a href="{{ route('rooms.index', array_merge($filterQuery, ['archived' => 1])) }}" class="btn btn-outline-secondary btn-sm">Archived Rooms</a>
+        @endif
         <a href="{{ route('rooms.availability') }}" class="btn btn-outline-success btn-sm"><i class="bi bi-calendar-check me-1"></i>Availability</a>
         <a href="{{ route('rooms.categories') }}" class="btn btn-outline-secondary btn-sm">Categories</a>
-        @if(auth()->user()->hasPermission('rooms.manage'))
+        @if(! $archived && auth()->user()->hasPermission('rooms.manage'))
         <a href="{{ route('rooms.create') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Add Room</a>
         @endif
     </div>
@@ -39,7 +54,7 @@
             <div class="card-body d-flex flex-column">
                 <div class="d-flex justify-content-between align-items-start mb-2">
                     <div>
-                        <h5 class="fw-bold mb-0">Room {{ $room->room_number }}</h5>
+                        <h5 class="fw-bold mb-0">Room {{ $room->room_number }}@if($room->trashed()) <span class="badge bg-secondary ms-1">Archived</span>@endif</h5>
                         <div class="small text-muted">{{ $room->category->name }} • {{ $room->floor }}</div>
                     </div>
                     @php($badge = match($room->status) { 'available' => 'success', 'occupied' => 'primary', 'reserved' => 'warning', 'cleaning' => 'info', default => 'danger' })
@@ -49,15 +64,21 @@
                 <div class="small text-muted mb-3 flex-grow-1">{{ $room->amenities->pluck('name')->take(3)->join(' • ') }}</div>
                 <div class="d-flex gap-2">
                     <a href="{{ route('rooms.show', $room) }}" class="btn btn-sm btn-outline-primary flex-grow-1">View</a>
-                    @if(auth()->user()->hasPermission('rooms.manage'))
+                    @if(! $room->trashed() && auth()->user()->hasPermission('rooms.manage'))
                     <a href="{{ route('rooms.edit', $room) }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                    @endif
+                    @if($room->trashed() && auth()->user()->hasPermission('rooms.manage'))
+                    <form method="POST" action="{{ route('rooms.restore', $room) }}" onsubmit="return confirm('Restore this room?');">
+                        @csrf
+                        <button class="btn btn-sm btn-outline-success">Restore</button>
+                    </form>
                     @endif
                 </div>
             </div>
         </div>
     </div>
     @empty
-    <div class="col-12"><div class="alert alert-light text-center">No rooms match your filter.</div></div>
+    <div class="col-12"><div class="alert alert-light text-center">{{ $archived ? 'No archived rooms found.' : 'No rooms match your filter.' }}</div></div>
     @endforelse
 </div>
 <div class="mt-3">{{ $rooms->links() }}</div>

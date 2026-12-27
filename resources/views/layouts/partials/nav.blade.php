@@ -18,14 +18,14 @@
         <i class="bi bi-people"></i> Customers
     </a>
     @endif
-    @if($u->hasPermission('inventory.view'))
-    <a class="nav-link {{ request()->routeIs('inventory.*') ? 'active' : '' }}" href="{{ route('inventory.index') }}">
-        <i class="bi bi-box-seam"></i> Inventory
-    </a>
-    @endif
     @if($u->hasPermission('payments.view'))
     <a class="nav-link {{ request()->routeIs('payments.*') ? 'active' : '' }}" href="{{ route('payments.index') }}">
         <i class="bi bi-credit-card"></i> Payments
+    </a>
+    @endif
+    @if($u->hasPermission('payments.refund') && ($u->hasRole('accountant') || $u->hasRole('admin')))
+    <a class="nav-link {{ request()->routeIs('cancellation-refunds.*') ? 'active' : '' }}" href="{{ route('cancellation-refunds.index') }}">
+        <i class="bi bi-arrow-counterclockwise"></i> Cancellation Refunds
     </a>
     @endif
     @if($u->hasPermission('reports.view'))

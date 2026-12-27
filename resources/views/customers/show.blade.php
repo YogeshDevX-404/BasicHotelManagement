@@ -7,12 +7,26 @@
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm">
             <div class="card-body">
-                <h5 class="fw-bold">{{ $customer->full_name }}</h5>
+                <h5 class="fw-bold">
+                    {{ $customer->full_name }}
+                    @if($customer->trashed())
+                    <span class="badge bg-secondary ms-1">Archived</span>
+                    @endif
+                </h5>
                 <p class="mb-1"><i class="bi bi-telephone me-2"></i>{{ $customer->phone }}</p>
                 <p class="mb-1"><i class="bi bi-envelope me-2"></i>{{ $customer->email ?? '-' }}</p>
                 <p class="mb-1"><i class="bi bi-card-text me-2"></i>{{ $customer->id_proof_type }} {{ $customer->id_proof_number }}</p>
                 <p class="text-muted small mt-2">{{ $customer->address }} {{ $customer->city?->name }} {{ $customer->state?->name }} {{ $customer->country?->name }}</p>
                 <div class="d-flex flex-wrap gap-2 mt-3">
+                    @if($customer->trashed())
+                    <div class="alert alert-warning small py-2 mb-0 w-100">This customer is archived. Historical bookings and payments remain accessible.</div>
+                    @if(auth()->user()->hasPermission('customers.manage'))
+                    <form method="POST" action="{{ route('customers.restore', $customer) }}" onsubmit="return confirm('Restore this customer?');">
+                        @csrf
+                        <button class="btn btn-sm btn-success">Restore Customer</button>
+                    </form>
+                    @endif
+                    @else
                     @if(auth()->user()->hasPermission('bookings.create'))
                     <a href="{{ route('bookings.create', ['customer_id' => $customer->id]) }}" class="btn btn-sm btn-primary">New Booking</a>
                     @endif
@@ -22,6 +36,7 @@
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-outline-danger">Archive</button>
                     </form>
+                    @endif
                     @endif
                 </div>
             </div>

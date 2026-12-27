@@ -2,10 +2,10 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\CancellationSettlementController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GstReportController;
-use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MasterDataController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ReportController;
@@ -19,11 +19,11 @@ Route::get('/', fn () => redirect()->route('dashboard'));
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login-ip')->name('login.submit');
     Route::get('/forgot-password', [AuthController::class, 'showForgotPassword'])->name('password.request');
-    Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->name('password.email');
+    Route::post('/forgot-password', [AuthController::class, 'sendResetLink'])->middleware('throttle:forgot-password')->name('password.email');
     Route::get('/reset-password/{token}', [AuthController::class, 'showResetPassword'])->name('password.reset');
-    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->name('password.update');
+    Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:reset-password-ip')->name('password.update');
 });
 
 Route::middleware(['auth', 'active.user'])->group(function () {
@@ -44,7 +44,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/bookings/{booking}/invoice-print', [BookingController::class, 'invoicePrint'])->name('bookings.invoice-print');
         Route::post('/bookings/{booking}/check-in', [BookingController::class, 'checkIn'])->middleware('permission:bookings.checkin')->name('bookings.check-in');
         Route::post('/bookings/{booking}/check-out', [BookingController::class, 'checkOut'])->middleware('permission:bookings.checkout')->name('bookings.check-out');
+        Route::get('/bookings/{booking}/early-departure', [BookingController::class, 'earlyDeparturePreview'])->middleware('permission:bookings.checkout')->name('bookings.early-departure.preview');
+        Route::post('/bookings/{booking}/early-departure', [BookingController::class, 'earlyDeparture'])->middleware('permission:bookings.checkout')->name('bookings.early-departure');
         Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel'])->middleware('permission:bookings.cancel')->name('bookings.cancel');
+        Route::post('/bookings/{booking}/transfer-room', [BookingController::class, 'transferRoom'])->middleware('permission:bookings.edit')->name('bookings.transfer-room');
     });
 
     // Rooms & Categories
@@ -57,11 +60,12 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::delete('/rooms/categories/{category}', [RoomController::class, 'destroyCategory'])->middleware('permission:rooms.manage')->name('rooms.categories.destroy');
         Route::get('/rooms/create', [RoomController::class, 'create'])->middleware('permission:rooms.manage')->name('rooms.create');
         Route::post('/rooms', [RoomController::class, 'store'])->middleware('permission:rooms.manage')->name('rooms.store');
-        Route::get('/rooms/{room}', [RoomController::class, 'show'])->name('rooms.show');
+        Route::get('/rooms/{room}', [RoomController::class, 'show'])->withTrashed()->name('rooms.show');
         Route::get('/rooms/{room}/edit', [RoomController::class, 'edit'])->middleware('permission:rooms.manage')->name('rooms.edit');
         Route::put('/rooms/{room}', [RoomController::class, 'update'])->middleware('permission:rooms.manage')->name('rooms.update');
         Route::patch('/rooms/{room}/status', [RoomController::class, 'updateStatus'])->middleware('permission:rooms.manage')->name('rooms.status');
         Route::delete('/rooms/{room}', [RoomController::class, 'destroy'])->middleware('permission:rooms.manage')->name('rooms.destroy');
+        Route::post('/rooms/{room}/restore', [RoomController::class, 'restore'])->middleware('permission:rooms.manage')->name('rooms.restore');
     });
 
     // Customers
@@ -69,29 +73,11 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::get('/customers/create', [CustomerController::class, 'create'])->middleware('permission:customers.manage')->name('customers.create');
         Route::post('/customers', [CustomerController::class, 'store'])->middleware('permission:customers.manage')->name('customers.store');
-        Route::get('/customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
+        Route::get('/customers/{customer}', [CustomerController::class, 'show'])->withTrashed()->name('customers.show');
         Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->middleware('permission:customers.manage')->name('customers.edit');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->middleware('permission:customers.manage')->name('customers.update');
         Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->middleware('permission:customers.manage')->name('customers.destroy');
-    });
-
-    // Inventory
-    Route::middleware('permission:inventory.view')->group(function () {
-        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::post('/inventory/items', [InventoryController::class, 'storeItem'])->middleware('permission:inventory.manage')->name('inventory.items.store');
-        Route::put('/inventory/items/{item}', [InventoryController::class, 'updateItem'])->middleware('permission:inventory.manage')->name('inventory.items.update');
-        Route::delete('/inventory/items/{item}', [InventoryController::class, 'destroyItem'])->middleware('permission:inventory.manage')->name('inventory.items.destroy');
-        Route::post('/inventory/categories', [InventoryController::class, 'storeCategory'])->middleware('permission:inventory.manage')->name('inventory.categories.store');
-        Route::put('/inventory/categories/{category}', [InventoryController::class, 'updateCategory'])->middleware('permission:inventory.manage')->name('inventory.categories.update');
-        Route::delete('/inventory/categories/{category}', [InventoryController::class, 'destroyCategory'])->middleware('permission:inventory.manage')->name('inventory.categories.destroy');
-        Route::post('/inventory/items/{item}/adjust', [InventoryController::class, 'adjustStock'])->middleware('permission:inventory.manage')->name('inventory.items.adjust');
-        Route::get('/inventory/purchases', [InventoryController::class, 'purchases'])->name('inventory.purchases');
-        Route::post('/inventory/purchases', [InventoryController::class, 'storePurchase'])->middleware('permission:inventory.manage')->name('inventory.purchases.store');
-        Route::get('/inventory/suppliers', [InventoryController::class, 'suppliers'])->name('inventory.suppliers');
-        Route::post('/inventory/suppliers', [InventoryController::class, 'storeSupplier'])->middleware('permission:inventory.manage')->name('inventory.suppliers.store');
-        Route::put('/inventory/suppliers/{supplier}', [InventoryController::class, 'updateSupplier'])->middleware('permission:inventory.manage')->name('inventory.suppliers.update');
-        Route::delete('/inventory/suppliers/{supplier}', [InventoryController::class, 'destroySupplier'])->middleware('permission:inventory.manage')->name('inventory.suppliers.destroy');
-        Route::get('/inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
+        Route::post('/customers/{customer}/restore', [CustomerController::class, 'restore'])->middleware('permission:customers.manage')->name('customers.restore');
     });
 
     // Payments & Refunds
@@ -102,6 +88,17 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::get('/payments/{payment}/receipt-pdf', [PaymentController::class, 'receiptPdf'])->name('payments.receipt-pdf');
         Route::get('/payments/{payment}/receipt-print', [PaymentController::class, 'receiptPrint'])->name('payments.receipt-print');
     });
+
+    // BUG-33 — cancellation refund proposals awaiting accountant review
+    Route::middleware('permission:payments.refund')->group(function () {
+        Route::get('/cancellation-refunds', [CancellationSettlementController::class, 'index'])->name('cancellation-refunds.index');
+        Route::post('/cancellation-refunds/{settlement}/approve', [CancellationSettlementController::class, 'approve'])->name('cancellation-refunds.approve');
+        Route::post('/cancellation-refunds/{settlement}/reject', [CancellationSettlementController::class, 'reject'])->name('cancellation-refunds.reject');
+    });
+
+    Route::post('/cancellation-refunds/{settlement}/resubmit', [CancellationSettlementController::class, 'resubmit'])
+        ->middleware('permission:bookings.cancel')
+        ->name('cancellation-refunds.resubmit');
 
     // Reports & GST Reports
     Route::middleware('permission:reports.view')->group(function () {

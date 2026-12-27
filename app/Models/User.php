@@ -55,19 +55,14 @@ class User extends Authenticatable
         return $this->hasMany(Refund::class, 'processed_by');
     }
 
-    public function purchases(): HasMany
-    {
-        return $this->hasMany(Purchase::class, 'created_by');
-    }
-
-    public function stockMovements(): HasMany
-    {
-        return $this->hasMany(StockMovement::class);
-    }
-
     public function activityLogs(): HasMany
     {
         return $this->hasMany(ActivityLog::class);
+    }
+
+    public function roomTransfers(): HasMany
+    {
+        return $this->hasMany(BookingRoomTransfer::class, 'transferred_by');
     }
 
     public function hasRole(string $slug): bool

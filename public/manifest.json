@@ -2,7 +2,7 @@
   "id": "/dashboard",
   "name": "GrandStay Hotel Management System",
   "short_name": "GrandStay",
-  "description": "Hotel Management System for bookings, rooms, GST billing, inventory, and payments.",
+  "description": "Hotel Management System for bookings, rooms, GST billing, and payments.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",

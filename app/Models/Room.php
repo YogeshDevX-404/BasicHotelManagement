@@ -29,7 +29,7 @@ class Room extends Model
 
     public function category(): BelongsTo
     {
-        return $this->belongsTo(RoomCategory::class, 'room_category_id');
+        return $this->belongsTo(RoomCategory::class, 'room_category_id')->withTrashed();
     }
 
     public function amenities(): BelongsToMany
@@ -40,6 +40,16 @@ class Room extends Model
     public function bookingRooms(): HasMany
     {
         return $this->hasMany(BookingRoom::class);
+    }
+
+    public function outgoingTransfers(): HasMany
+    {
+        return $this->hasMany(BookingRoomTransfer::class, 'from_room_id');
+    }
+
+    public function incomingTransfers(): HasMany
+    {
+        return $this->hasMany(BookingRoomTransfer::class, 'to_room_id');
     }
 
     public function isAvailableForDates(string $checkIn, string $checkOut, ?int $ignoreBookingId = null): bool

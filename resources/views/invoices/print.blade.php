@@ -45,7 +45,7 @@
         <div class="row mb-4 small">
             <div class="col-sm-6">
                 <div class="text-uppercase text-muted fw-semibold mb-1">Billed To</div>
-                <div class="fw-bold">{{ $booking->customer->full_name }}</div>
+                <div class="fw-bold">{{ $booking->customer->full_name }}@if($booking->customer?->trashed()) <span class="badge bg-secondary">Archived</span>@endif</div>
                 <div>{{ $booking->customer->phone }} {{ $booking->customer->email ? '| '.$booking->customer->email : '' }}</div>
                 @if($booking->customer->address)
                     <div class="text-muted">{{ $booking->customer->address }}</div>
